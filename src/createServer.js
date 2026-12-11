@@ -12,27 +12,42 @@ const COMPRESSORS = {
 
 const HTML = `<!DOCTYPE html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <title>Compression App</title>
-</head>
-<body>
-  <h1>Compress a file</h1>
-  <form action="/compress" method="POST" enctype="multipart/form-data">
-    <input type="file" name="file" required>
-    <select name="compressionType">
-      <option value="gzip">gzip</option>
-      <option value="deflate">deflate</option>
-      <option value="br">br</option>
-    </select>
-    <button type="submit">Compress</button>
-  </form>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Compression App</title>
+    </head>
+    <body>
+      <h1> Compress a file </h1>
+      <form action="/compress" method="post" enctype="multipart/form-data">
+        <input type="file" name="file"  required/>
+        <select name="compressionType">
+          <option value="gzip">gzip</option>
+          <option value="deflate">deflate</option>
+          <option value="br">brotli</option>
+        </select>
+        <button type="submit">Compress</button>
+      </form>
+    </body>
 </html>`;
+
+function contentDisposition(fileName) {
+  const asciiName = fileName.replace(/[^\x20-\x7e]/g, '_');
+  const quotedName = asciiName.replace(/["\\]/g, '\\$&');
+  const isToken = /^[\w!#$%&'*+.^`|~-]+$/.test(asciiName);
+  let header = isToken
+    ? `attachment; filename=${asciiName}`
+    : `attachment; filename="${quotedName}"`;
+
+  if (asciiName !== fileName) {
+    header += `; filename*=UTF-8''${encodeURIComponent(fileName)}`;
+  }
+
+  return header;
+}
 
 function sendText(res, statusCode, message) {
   res.statusCode = statusCode;
-  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.setHeader('Content-Type', 'text/plain; charset=UTF-8');
   res.end(message);
 }
 
@@ -60,7 +75,7 @@ function parseMultipart(body, boundary) {
     const headerEnd = part.indexOf('\r\n\r\n');
 
     if (headerEnd !== -1) {
-      const headers = part.subarray(0, headerEnd).toString('utf8');
+      const headers = part.subarray(0, headerEnd).toString('utf-8');
       const content = part.subarray(headerEnd + 4);
       const nameMatch = headers.match(/name="([^"]*)"/i);
       const fileMatch = headers.match(/filename="([^"]*)"/i);
@@ -68,7 +83,7 @@ function parseMultipart(body, boundary) {
       if (nameMatch && fileMatch) {
         files[nameMatch[1]] = { filename: fileMatch[1], data: content };
       } else if (nameMatch) {
-        fields[nameMatch[1]] = content.toString('utf8');
+        fields[nameMatch[1]] = content.toString('utf-8');
       }
     }
 
@@ -123,7 +138,7 @@ function handleCompress(req, res) {
     res.statusCode = 200;
     res.setHeader('Content-Type', 'application/octet-stream');
 
-    res.setHeader('Content-Disposition', `attachment; filename=${fileName}`);
+    res.setHeader('Content-Disposition', contentDisposition(fileName));
 
     pipeline(Readable.from([file.data]), compressor.create(), res, (err) => {
       if (err) {
@@ -139,7 +154,7 @@ function createServer() {
 
     if (pathname === '/' && req.method === 'GET') {
       res.statusCode = 200;
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Content-Type', 'text/html; charset=UTF-8');
       res.end(HTML);
 
       return;
@@ -151,7 +166,7 @@ function createServer() {
       return;
     }
 
-    sendText(res, 404, 'Not found');
+    sendText(res, 404, 'Not Found');
   });
 }
 
